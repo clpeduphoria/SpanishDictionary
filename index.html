@@ -20,6 +20,12 @@
   header h1 { margin: 0; font-size: 2.1rem; letter-spacing: -0.02em; }
   header h1 span { color: var(--accent); }
   header p { margin: 4px 0 24px; color: var(--muted); }
+  header { position: relative; }
+  .lang { position: absolute; top: 6px; right: 0; display: flex; border: 1px solid var(--line);
+          border-radius: 999px; overflow: hidden; background: var(--card); }
+  .lang button { border: 0; background: none; padding: 6px 14px; font-size: .9rem; cursor: pointer; color: var(--muted); }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  @media (max-width: 480px) { .lang { position: static; display: inline-flex; margin-bottom: 14px; } }
 
   form { display: flex; gap: 8px; }
   #q {
@@ -68,14 +74,18 @@
 <body>
 <main>
   <header>
+    <div class="lang" role="group" aria-label="Definition language">
+      <button type="button" data-lang="es">Español</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
     <h1>Diccio<span>nario</span></h1>
-    <p>Type a Spanish word to see what it means in English.</p>
+    <p id="tagline"></p>
   </header>
 
   <form id="f" autocomplete="off">
     <input id="q" type="search" placeholder="e.g. mariposa" aria-label="Spanish word"
            autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
-    <button class="go" type="submit">Buscar</button>
+    <button class="go" type="submit" id="go">Buscar</button>
   </form>
   <div class="keys" aria-label="Spanish characters">
     <button type="button">á</button><button type="button">é</button><button type="button">í</button>
@@ -86,11 +96,7 @@
   <div id="status"></div>
   <div id="out"></div>
 
-  <footer>
-    Definitions from <a href="https://en.wiktionary.org" target="_blank" rel="noopener">Wiktionary</a>,
-    available under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
-    No ads, no tracking.
-  </footer>
+  <footer id="footer"></footer>
 </main>
 
 <script>
@@ -99,9 +105,69 @@
   const $out = document.getElementById('out');
   const $status = document.getElementById('status');
 
+  // ---------- Language of definitions ----------
+  const T = {
+    es: {
+      tagline: 'Escribe una palabra en español para ver su definición.',
+      placeholder: 'p. ej. mariposa', go: 'Buscar', searching: 'Buscando…',
+      showing: (t, f) => `Mostrando resultados para “${t}” (escribiste “${f}”).`,
+      others: ' Otras opciones:', notFound: w => `No se encontró “${w}”.`,
+      didYouMean: ' ¿Quisiste decir:', checkSpelling: ' Revisa la ortografía e inténtalo de nuevo.',
+      offline: 'No se pudo conectar con el diccionario. Revisa tu conexión a internet e inténtalo de nuevo.',
+      fallback: 'No hay definición en español para esta palabra todavía. Aquí está la definición en inglés.',
+      full: 'Ver la entrada completa en Wikcionario', source: 'Fuente: ',
+      footer: 'Definiciones de <a href="https://es.wiktionary.org" target="_blank" rel="noopener">Wikcionario</a> y <a href="https://en.wiktionary.org" target="_blank" rel="noopener">Wiktionary</a>, bajo licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Sin anuncios ni rastreo.'
+    },
+    en: {
+      tagline: 'Type a Spanish word to see what it means in English.',
+      placeholder: 'e.g. mariposa', go: 'Search', searching: 'Searching…',
+      showing: (t, f) => `Showing results for “${t}” (you typed “${f}”).`,
+      others: ' Other possibilities:', notFound: w => `No Spanish entry found for “${w}”.`,
+      didYouMean: ' Did you mean:', checkSpelling: ' Check the spelling and try again.',
+      offline: 'Couldn’t reach the dictionary. Check your internet connection and try again.',
+      fallback: '',
+      full: 'Full entry on Wiktionary', source: 'Source: ',
+      footer: 'Definitions from <a href="https://en.wiktionary.org" target="_blank" rel="noopener">Wiktionary</a>, available under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. No ads, no tracking.'
+    }
+  };
+  let LANG = 'es';
+  try { if (localStorage.getItem('dicc-lang') === 'en') LANG = 'en'; } catch (e) {}
+  function applyLang() {
+    const t = T[LANG];
+    document.documentElement.lang = LANG;
+    document.getElementById('tagline').textContent = t.tagline;
+    document.getElementById('go').textContent = t.go;
+    document.getElementById('footer').innerHTML = t.footer;
+    $q.placeholder = t.placeholder;
+    document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
+  }
+  applyLang();
+  document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.lang === LANG) return;
+    LANG = b.dataset.lang;
+    try { localStorage.setItem('dicc-lang', LANG); } catch (e) {}
+    applyLang();
+    if ($q.value.trim()) search($q.value);
+  }));
+
+  // ---------- School-safe filtering ----------
+  // Words that are blocked outright (profanity). Ordinary words with an occasional
+  // vulgar meaning (concha, pollo, coger...) are NOT blocked; their vulgar meanings
+  // are removed by the label filters below instead.
+  const BLOCK = new RegExp('^(hij[oa]e?-?d?e?-?putas?|hijueputas?|hdp)$|^put[aoi]s?$|^putad[ao]s?$|^pute(ar|o|ros?|ras?|ad[oa]s?)$|^jod(er|id[oa]s?|o|es|e|emos|en|amos|an|as|a|ió|í|ieron|iendo)$|^foll(ar|ad[oa]s?|ador(a|es|as)?|o|as|a|an|amos|é|ó|aron|ando|en)$|^ching(ar|ad[oa]s?|ón|ona|ones|onas|o|as|a|an|amos|ue|ó|aron|uen|ando|aderas?)$|^cabr[oó]n(es|a|as|azos?)?$|^(gilipollas|gilipollez|soplapollas|chupapollas|lameculos|mamahuevos?|malparid[oa]s?|culer[oa]s?|pendej[oa]s?|pendejadas?|maric[oó]n(es|a|as)?|mariconazos?|maricas?|mierdas?|coños?|carajos?|cojones|cojonud[oa]s?|vergas?|pingas?|pichas?|tetas?|tetonas?|mamadas?|pajer[oa]s?|pajas?mentales|huev[oó]n(es|a|as)?|bolud[oa]s?|pelotud[oa]s?|culiaos?|conchud[oa]s?|jotos?|ojetes?|puñetas?|puñeteros?|cagar|cagad[oa]s?|cag[oó]|cagas?|culos?|culon[ae]s?|polla|pollas|zorras|putero|nalgas|follón|chocho|chochos|panocha|ramera|rameras|prostitutas?|cachondo|cachonda|semen|esperma|orgasmos?|pornos?|pornografía|sexi|sexy)$', 'i');
+  // Wiktionary usage labels that mark a meaning as vulgar, slang or offensive
+  const BAD_EN = /\b(vulgar|slang|derogatory|offensive|pejorative|slur|obscene|ethnic|homophobic|sexual|sex|euphemistic|swear|expletive|profane|crude|taboo)\b/i;
+  const BAD_ES = /(malsonante|vulgar|despectiv|peyorativ|jerga|jergal|argot|obscen|ofensiv|insultante|lunfard|germanía|eufemismo|sexualidad|sexual|grosero|grosería|insulto|lgbt)/i;
+  const FILTERED = new Set();   // words whose every meaning was removed by the filters
+  const labelText = html => {                      // text of a leading "(label, label)" in a definition
+    const t = new DOMParser().parseFromString(html, 'text/html').body.textContent.trim();
+    const m = t.match(/^\(([^)]{0,120})\)/); return m ? m[1] : '';
+  };
+
   // ---------- Word list (for spelling correction) ----------
   let WORDS = [];            // most common first
   let WORDSET = new Set();
+  let STRIPPED = [];         // accent-free copies, same order as WORDS
   const NORM = new Map();    // accent-free form -> most common real spelling
   const strip = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -110,6 +176,7 @@
     .then(t => {
       WORDS = t.split('\n').filter(Boolean);
       WORDSET = new Set(WORDS);
+      STRIPPED = WORDS.map(strip);
       for (const w of WORDS) { const k = strip(w); if (!NORM.has(k)) NORM.set(k, w); }
     })
     .catch(() => {}); // site still works without spelling help
@@ -138,9 +205,11 @@
     const max = q.length <= 4 ? 1 : 2;
     const hits = [];
     for (let i = 0; i < WORDS.length; i++) {
+      const sw = STRIPPED[i];
+      if (Math.abs(sw.length - q.length) > max) continue;
       const w = WORDS[i];
-      if (w.length < 2 && q.length > 2) continue;
-      const d = dist(q, strip(w), max);
+      if ((w.length < 2 && q.length > 2) || BLOCK.test(w)) continue;
+      const d = dist(q, sw, max);
       if (d <= max) hits.push([d, i, w]);
     }
     hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
@@ -151,7 +220,7 @@
 
   // ---------- Safe rendering of Wiktionary HTML ----------
   // Keeps text, turns links to Spanish entries into clickable lookups, drops everything else.
-  function safeFragment(html) {
+  function safeFragment(html, site = 'en') {
     const doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
     doc.querySelectorAll('sup, .reference, style, script, .HQToggle, .maintenance-line').forEach(n => n.remove());
     const frag = document.createDocumentFragment();
@@ -160,7 +229,10 @@
         if (c.nodeType === 3) { into.appendChild(document.createTextNode(c.nodeValue)); continue; }
         if (c.nodeType !== 1) continue;
         const href = c.tagName === 'A' ? (c.getAttribute('href') || '') : '';
-        const m = href.match(/^(?:\.\/|\/wiki\/)([^#?]+)#Spanish/);
+        // English Wiktionary: only links to Spanish entries. Spanish Wikcionario: any normal word link.
+        const m = site === 'es'
+          ? href.match(/^(?:\.\/|\/wiki\/)([^#?:]+)(?:#|$)/)
+          : href.match(/^(?:\.\/|\/wiki\/)([^#?]+)#Spanish/);
         if (m) {
           const target = decodeURIComponent(m[1]).replace(/_/g, ' ');
           const s = document.createElement('span');
@@ -185,13 +257,15 @@
     const r = await fetch(`${API}/api/rest_v1/page/definition/${encodeURIComponent(word)}`);
     if (!r.ok) return r.status === 404 ? [] : null;
     const j = await r.json();
-    return (j.es || []).map(e => ({
+    const res = (j.es || []).map(e => ({
       pos: e.partOfSpeech,
-      defs: (e.definitions || []).filter(d => d.definition && d.definition.trim()).map(d => ({
+      defs: (e.definitions || []).filter(d => d.definition && d.definition.trim() && !BAD_EN.test(labelText(d.definition))).map(d => ({
         html: d.definition,
         ex: (d.examples || []).slice(0, 1)
       }))
     })).filter(e => e.defs.length);
+    if (!res.length && (j.es || []).length) FILTERED.add(word);
+    return res;
   }
 
   // Backup: parse the normal page if the structured endpoint ever goes away
@@ -217,7 +291,8 @@
         for (const li of node.querySelectorAll(':scope > li')) {
           const exEl = li.querySelector('dl .e-example, dl i');
           li.querySelectorAll('ul, dl, ol').forEach(n => n.remove());
-          if (li.textContent.trim()) defs.push({ html: li.innerHTML, ex: exEl ? [exEl.innerHTML] : [] });
+          if (li.textContent.trim() && BAD_EN.test(labelText(li.innerHTML))) FILTERED.add(word);
+          else if (li.textContent.trim()) defs.push({ html: li.innerHTML, ex: exEl ? [exEl.innerHTML] : [] });
         }
         if (defs.length) out.push({ pos, defs });
       }
@@ -225,32 +300,107 @@
     return out;
   }
 
-  async function lookup(word) {
-    try { const r = await lookupRest(word); if (r && r.length) return r; if (r) { /* 404 or no Spanish */ } } catch (e) {}
+  async function lookupEnglish(word) {
+    try { const r = await lookupRest(word); if (r && r.length) return r; } catch (e) {}
     try { const r = await lookupParse(word); if (r) return r; } catch (e) {}
     return null;
   }
 
+  // Spanish definitions from es.wiktionary.org (Wikcionario)
+  const ES_SKIP = /^(etimolog|pronunciaci|locuciones|refranes|conjugaci|informaci[oó]n adicional|v[eé]ase tambi|traducciones|referencias|notas|descendientes)/i;
+  async function lookupEs(word) {
+    const url = `https://es.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(word)}&prop=text&format=json&formatversion=2&redirects=1&origin=*`;
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j.parse) return [];
+    const doc = new DOMParser().parseFromString(j.parse.text, 'text/html');
+    // The Spanish-language section heading (id "Español", or a heading whose text starts with "Español")
+    let h = doc.getElementById('Español') || doc.getElementById('Espa.C3.B1ol')
+         || [...doc.querySelectorAll('h2')].find(x => /^\s*español\b/i.test(x.textContent));
+    if (!h) return [];
+    h = h.closest('h2') || h;
+    let node = h.closest('.mw-heading') || h;
+    const out = []; let pos = null, cur = null;
+    const isH2 = n => n.tagName === 'H2' || n.classList.contains('mw-heading2') || !!n.querySelector?.(':scope > h2');
+    const clean = el => { const c = el.cloneNode(true); c.querySelectorAll('ul, dl, ol, .mw-collapsible, table').forEach(n => n.remove()); return c; };
+    const add = (html) => {
+      if (!pos) return;
+      if (!cur || cur.pos !== pos) { cur = { pos, defs: [] }; out.push(cur); }
+      cur.defs.push({ html, ex: [] });
+    };
+    while ((node = node.nextElementSibling)) {
+      if (isH2(node)) break;
+      const hd = node.matches('h3,h4,h5,h6') ? node : node.querySelector(':scope > h3, :scope > h4, :scope > h5, :scope > h6');
+      if (hd) {
+        const t = hd.textContent.replace(/\[editar\]/i, '').trim();
+        pos = ES_SKIP.test(t) || /^etimolog/i.test(t) ? null : t;
+        cur = null; continue;
+      }
+      if (!pos) continue;
+      if (node.tagName === 'DL') {
+        // Usual format: <dt>1 Zoología</dt><dd>definition</dd>
+        let label = '';
+        for (const c of node.children) {
+          if (c.tagName === 'DT') label = c.textContent.replace(/^\s*\d+\s*/, '').trim();
+          else if (c.tagName === 'DD') {
+            const usage = [...c.querySelectorAll('ul, dl')].map(x => x.textContent).join(' ');
+            if (BAD_ES.test(label) || BAD_ES.test(labelText(c.innerHTML)) || /uso\s*:/i.test(usage) && BAD_ES.test(usage)) { label = ''; FILTERED.add(word); continue; }
+            const body = clean(c);
+            const text = body.textContent.trim();
+            if (!text || /^(sinónimos?|antónimos?|hiperónimos?|hipónimos?|relacionados?|derivados?|véase|uso|ámbito|ejemplos?)\s*:/i.test(text)) continue;
+            add((label ? `<i>${label.replace(/[<>&]/g, '')}</i> ` : '') + body.innerHTML);
+            label = '';
+          }
+        }
+      } else if (node.tagName === 'OL') {
+        for (const li of node.querySelectorAll(':scope > li')) { const b = clean(li); if (b.textContent.trim() && !BAD_ES.test(labelText(b.innerHTML))) add(b.innerHTML); }
+      } else if (node.tagName === 'UL' && cur && cur.defs.length) {
+        // "Uso: malsonante" line right after a definition -> drop that definition
+        const t = node.textContent;
+        if (/uso\s*:/i.test(t) && BAD_ES.test(t)) { cur.defs.pop(); FILTERED.add(word); }
+      }
+    }
+    return out.filter(e => e.defs.length);
+  }
+
+  // Returns { entries, site, fellBack } ; entries null = network problem, [] = not found
+  async function lookup(word) {
+    if (LANG === 'es') {
+      let es = null;
+      try { es = await lookupEs(word); } catch (e) {}
+      if (es && es.length) return { entries: es, site: 'es', fellBack: false };
+      const en = await lookupEnglish(word);
+      if (en && en.length) return { entries: en, site: 'en', fellBack: true };
+      return { entries: (es === null && en === null) ? null : [], site: 'es', fellBack: false };
+    }
+    return { entries: await lookupEnglish(word), site: 'en', fellBack: false };
+  }
+
   // ---------- UI ----------
-  function render(word, entries) {
+  function render(word, res) {
+    const t = T[LANG], site = res.site;
     const a = document.createElement('article');
     const h = document.createElement('h2'); h.textContent = word; a.appendChild(h);
-    for (const e of entries) {
+    for (const e of res.entries) {
       const p = document.createElement('div'); p.className = 'pos'; p.textContent = e.pos; a.appendChild(p);
       const ol = document.createElement('ol');
       for (const d of e.defs.slice(0, 12)) {
         const li = document.createElement('li');
-        li.appendChild(safeFragment(d.html));
-        if (d.ex[0]) { const ex = document.createElement('div'); ex.className = 'ex'; ex.appendChild(safeFragment(d.ex[0])); li.appendChild(ex); }
+        li.appendChild(safeFragment(d.html, site));
+        if (d.ex[0]) { const ex = document.createElement('div'); ex.className = 'ex'; ex.appendChild(safeFragment(d.ex[0], site)); li.appendChild(ex); }
         ol.appendChild(li);
       }
       a.appendChild(ol);
     }
     const src = document.createElement('div'); src.className = 'src';
     const link = document.createElement('a');
-    link.href = `${API}/wiki/${encodeURIComponent(word)}#Spanish`; link.target = '_blank'; link.rel = 'noopener';
-    link.textContent = 'Full entry on Wiktionary';
-    src.append('Source: ', link, ' (CC BY-SA 4.0)');
+    link.href = site === 'es'
+      ? `https://es.wiktionary.org/wiki/${encodeURIComponent(word)}#Español`
+      : `${API}/wiki/${encodeURIComponent(word)}#Spanish`;
+    link.target = '_blank'; link.rel = 'noopener';
+    link.textContent = site === 'es' ? t.full : T.en.full;
+    src.append(t.source, link, ' (CC BY-SA 4.0)');
     a.appendChild(src);
     return a;
   }
@@ -267,46 +417,52 @@
 
   let token = 0;
   async function search(raw) {
+    const t = T[LANG];
     const typed = raw.toLowerCase().replace(/[¿?¡!.,;:"()]/g, '').trim();
     if (!typed) return;
     const my = ++token;
     $q.value = typed;
     if (location.hash.slice(1) !== encodeURIComponent(typed)) history.replaceState(null, '', '#' + encodeURIComponent(typed));
-    $out.innerHTML = ''; $status.textContent = 'Buscando…';
+    $out.innerHTML = ''; $status.textContent = t.searching;
     await wordsReady;
+    if (my !== token) return;
+    if (BLOCK.test(typed)) { $status.textContent = ''; $out.appendChild(note(t.notFound(typed) + t.checkSpelling)); return; }
 
     // 1) Fix missing accents (cancion -> canción, nino -> niño)
     //    If the typed word has a more common accented spelling, show that first
     //    and offer the exact typed word as an option (papa -> papá, chip: papa).
     let target = typed, fixedFrom = null, others = [];
     const best = NORM.get(strip(typed));
-    if (best && best !== typed) { target = best; fixedFrom = typed; if (WORDSET.has(typed)) others = [typed]; }
+    if (best && best !== typed && !BLOCK.test(best)) { target = best; fixedFrom = typed; if (WORDSET.has(typed)) others = [typed]; }
 
-    let entries = await lookup(target);
+    let res = await lookup(target);
     if (my !== token) return;
 
+    // A real word whose only meanings were filtered out: just say not found
+    if (res.entries && !res.entries.length && FILTERED.has(target)) {
+      $status.textContent = ''; $out.appendChild(note(t.notFound(target))); return;
+    }
+
     // 2) Not found? Try spelling suggestions
-    if (entries && !entries.length) {
-      const sugg = suggest(typed).filter(s => s !== target);
+    if (res.entries && !res.entries.length) {
+      const sugg = suggest(typed).filter(s => s !== target && !BLOCK.test(s));
       for (const s of sugg) {
         const r = await lookup(s);
         if (my !== token) return;
-        if (r && r.length) { fixedFrom = typed; target = s; entries = r; others = sugg.filter(x => x !== s).slice(0, 4); break; }
+        if (r.entries && r.entries.length) { fixedFrom = typed; target = s; res = r; others = sugg.filter(x => x !== s).slice(0, 4); break; }
       }
-      if (!entries.length) {
+      if (!res.entries || !res.entries.length) {
         $status.textContent = '';
-        $out.appendChild(note(`No Spanish entry found for “${typed}”.` + (sugg.length ? ' Did you mean:' : ' Check the spelling and try again.'), sugg));
+        $out.appendChild(note(t.notFound(typed) + (sugg.length ? t.didYouMean : t.checkSpelling), sugg));
         return;
       }
     }
 
     $status.textContent = '';
-    if (entries === null) {
-      $out.appendChild(note('Couldn’t reach the dictionary. Check your internet connection and try again.'));
-      return;
-    }
-    if (fixedFrom) $out.appendChild(note(`Showing results for “${target}” (you typed “${fixedFrom}”).` + (others.length ? ' Other possibilities:' : ''), others));
-    $out.appendChild(render(target, entries));
+    if (res.entries === null) { $out.appendChild(note(t.offline)); return; }
+    if (fixedFrom) $out.appendChild(note(t.showing(target, fixedFrom) + (others.length ? t.others : ''), others));
+    if (res.fellBack) $out.appendChild(note(t.fallback));
+    $out.appendChild(render(target, res));
   }
 
   document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); search($q.value); });
