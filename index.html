@@ -10,76 +10,111 @@
   :root {
     --bg: #f7f5f0; --card: #ffffff; --ink: #1d2433; --muted: #5f6878;
     --accent: #c2410c; --accent-soft: #fff1e8; --line: #e4e0d6; --link: #1d4ed8;
+    /* Spacing that grows and shrinks with the window */
+    --pad: clamp(14px, 4vw, 28px);
+    --gap: clamp(6px, 1.5vw, 10px);
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
-    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* Text scales smoothly: ~16px on phones up to ~20px on big classroom screens */
+    font: clamp(16px, 0.85rem + 0.35vw, 20px)/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column;
+    overflow-x: hidden;
   }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
-  header h1 { margin: 0; font-size: 2.1rem; letter-spacing: -0.02em; }
-  header h1 span { color: var(--accent); }
-  header p { margin: 4px 0 24px; color: var(--muted); }
-  header { position: relative; }
-  .lang { position: absolute; top: 6px; right: 0; display: flex; border: 1px solid var(--line);
-          border-radius: 999px; overflow: hidden; background: var(--card); }
-  .lang button { border: 0; background: none; padding: 6px 14px; font-size: .9rem; cursor: pointer; color: var(--muted); }
-  .lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-  @media (max-width: 480px) { .lang { position: static; display: inline-flex; margin-bottom: 14px; } }
+  main {
+    width: 100%; max-width: clamp(46rem, 48vw, 60rem); margin: 0 auto; flex: 1;
+    padding: clamp(16px, 5vh, 48px) var(--pad) clamp(20px, 5vh, 56px);
+    display: flex; flex-direction: column;
+  }
+  /* Long words / links never push the page wider than the screen */
+  main, article, .note, li { overflow-wrap: anywhere; word-break: normal; }
+  button, input { font: inherit; }
 
-  form { display: flex; gap: 8px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+           gap: 10px 16px; margin-bottom: clamp(14px, 3vh, 24px); }
+  .brand { flex: 1 1 14rem; min-width: 0; }
+  header h1 { margin: 0; font-size: clamp(1.7rem, 1.2rem + 2.2vw, 2.4rem); line-height: 1.15; letter-spacing: -0.02em; }
+  header h1 span { color: var(--accent); }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .lang { flex: none; display: inline-flex; border: 1px solid var(--line);
+          border-radius: 999px; overflow: hidden; background: var(--card); }
+  .lang button { border: 0; background: none; padding: .35em .9em; font-size: .9em; cursor: pointer; color: var(--muted); }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+  form { display: flex; gap: var(--gap); }
   #q {
-    flex: 1; font-size: 1.25rem; padding: 14px 16px; border: 2px solid var(--line);
-    border-radius: 12px; background: var(--card); color: var(--ink); outline: none;
+    flex: 1 1 auto; min-width: 0; width: 100%;
+    font-size: clamp(1.05rem, 1rem + 0.6vw, 1.3rem); padding: .7em .85em;
+    border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); outline: none;
   }
   #q:focus { border-color: var(--accent); }
   button.go {
-    font-size: 1.05rem; font-weight: 600; padding: 0 22px; border: 0; border-radius: 12px;
-    background: var(--accent); color: #fff; cursor: pointer;
+    flex: none; font-weight: 600; padding: 0 clamp(14px, 3vw, 24px); border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; cursor: pointer; min-height: 48px;
   }
   button.go:hover { filter: brightness(1.08); }
 
-  .keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  /* Accent keys fill the row evenly and stay finger-sized */
+  .keys { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--gap);
+          margin: 10px 0 0; max-width: 26rem; }
   .keys button {
-    font-size: 1.05rem; min-width: 40px; padding: 6px 10px; border: 1px solid var(--line);
+    font-size: 1.05em; padding: .35em 0; min-height: 40px; border: 1px solid var(--line);
     border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer;
   }
   .keys button:hover { border-color: var(--accent); }
 
-  #status { margin: 22px 0 0; color: var(--muted); min-height: 1.5em; }
-  .note { background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin: 18px 0 0; }
+  #status { margin: clamp(14px, 3vh, 22px) 0 0; color: var(--muted); }
+  #status:empty { display: none; }
+  #out { margin-top: clamp(8px, 2vh, 14px); }
+  .note { background: var(--accent-soft); border-radius: 10px; padding: .6em .9em; margin: 14px 0 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip {
     border: 1px solid var(--accent); color: var(--accent); background: #fff; border-radius: 999px;
-    padding: 3px 12px; font-size: .95rem; cursor: pointer;
+    padding: .2em .8em; font-size: .95em; cursor: pointer; max-width: 100%;
   }
 
   article {
     background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 22px 26px; margin-top: 18px;
+    padding: clamp(14px, 3.5vw, 26px) clamp(14px, 4vw, 28px); margin-top: 14px;
   }
-  article h2 { margin: 0 0 4px; font-size: 1.9rem; }
-  .pos { margin: 18px 0 4px; font-size: .8rem; font-weight: 700; letter-spacing: .08em;
+  article h2 { margin: 0 0 4px; font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2rem); line-height: 1.2; }
+  .pos { margin: 1.1em 0 .25em; font-size: .8em; font-weight: 700; letter-spacing: .08em;
          text-transform: uppercase; color: var(--accent); }
   ol { margin: 0; padding-left: 1.4em; }
   li { margin: 4px 0; }
-  .ex { color: var(--muted); font-style: italic; font-size: .95rem; margin: 2px 0 0; }
+  .ex { color: var(--muted); font-style: italic; font-size: .95em; margin: 2px 0 0; }
   .wl { color: var(--link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-  .src { margin-top: 18px; font-size: .8rem; color: var(--muted); }
+  .src { margin-top: 1.1em; font-size: .8em; color: var(--muted); }
   .src a { color: var(--muted); }
-  footer { margin-top: 40px; font-size: .8rem; color: var(--muted); text-align: center; }
+  footer { margin-top: auto; padding-top: 32px; font-size: .8em; color: var(--muted); text-align: center; }
   footer a { color: var(--muted); }
+
+  /* Very narrow screens (small phones, split-screen): stack search button under the box */
+  @media (max-width: 360px) {
+    form { flex-direction: column; }
+    button.go { width: 100%; }
+  }
+  /* Short screens (landscape phones, zoomed-in Chromebooks): tighten vertical space */
+  @media (max-height: 500px) {
+    main { padding-top: 12px; }
+    header { margin-bottom: 10px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
+    <div class="brand">
+      <h1>Diccio<span>nario</span></h1>
+      <p id="tagline"></p>
+    </div>
     <div class="lang" role="group" aria-label="Definition language">
       <button type="button" data-lang="es">Español</button>
       <button type="button" data-lang="en">English</button>
     </div>
-    <h1>Diccio<span>nario</span></h1>
-    <p id="tagline"></p>
   </header>
 
   <form id="f" autocomplete="off">
